@@ -39,6 +39,7 @@ progress{width:100%;accent-color:var(--ac)}svg{width:100%;background:var(--card)
 <main>
 <h1>Diário de Treino</h1>
 <section id="inicio">
+<div id="crono" style="display:flex;justify-content:flex-end;align-items:center;gap:6px;color:var(--mut);margin-bottom:8px">⏱ <span id="tn" style="font-variant-numeric:tabular-nums;min-width:3.5em"></span><button id="tp" aria-label="Iniciar ou pausar" style="width:auto;padding:4px 12px">▶</button><button id="tr" aria-label="Zerar" style="width:auto;padding:4px 12px">↺</button></div>
 <div id="meta"></div>
 <div class="row"><button id="ant" aria-label="Mês anterior">‹</button><button id="mes" disabled></button><button id="prox" aria-label="Próximo mês">›</button></div>
 <div class="cal" id="cal" style="margin-top:8px"></div>
@@ -56,7 +57,6 @@ progress{width:100%;accent-color:var(--ac)}svg{width:100%;background:var(--card)
 <form id="fN"><select id="sel" aria-label="Treino"></select>
 <input id="nt" placeholder="Nome do treino (ex.: Perna)" maxlength="30">
 <div class="row"><button name="ren">Renomear</button><button name="novo">+ Novo treino</button></div><button type="button" id="del">Apagar treino</button></form>
-<button type="button" id="desc90">⏱ Descanso 90 s</button>
 <div id="ficha"></div>
 <form id="fT"><h3>Novo exercício na ficha</h3>
 <input id="nome" placeholder="Nome do exercício" required>
@@ -85,7 +85,7 @@ progress{width:100%;accent-color:var(--ac)}svg{width:100%;background:var(--card)
 </section>
 <section id="cfgS" hidden><h2>Metas</h2>
 <form id="fM"><label>Calorias por dia<input id="mk" type="number" min="0"></label><label>Proteína por dia (g)<input id="mp" type="number" min="0"></label><label>Dias de treino por semana<input id="md" type="number" min="0" max="7"></label>
-<label>Na tela inicial mostrar<select id="mv"><option value="d">Meta do dia</option><option value="s">Meta da semana (dia × 7)</option></select></label><button>Salvar metas</button></form><p id="msgM" role="status"></p></section>
+<label>Na tela inicial mostrar<select id="mv"><option value="d">Meta do dia</option><option value="s">Meta da semana (dia × 7)</option></select></label><label>Cronômetro de descanso (segundos)<input id="mt" type="number" min="5" max="3600"></label><button>Salvar metas</button></form><p id="msgM" role="status"></p></section>
 <section id="evo" hidden><h2>Carga</h2><select id="ex" aria-label="Exercício"></select><div id="gEx"></div>
 <h2>Corpo</h2><label>Ler print do Samsung Health ou similar (IA)<input id="print" type="file" accept="image/*"></label>
 <form id="fB"><input id="bd" type="date" aria-label="Data" required><div class="row"><input id="peso" type="number" step="any" min="0" placeholder="Peso (kg)"><input id="gor" type="number" step="any" min="0" placeholder="Gordura %"></div>
@@ -249,20 +249,34 @@ function verCarga(){const l=$('gEx');l.textContent='';const m={};
 function verCorpo(){const l=$('gCorpo');l.textContent='';[['peso','Peso','kg'],['gor','Gordura','%'],['mus','Músculo','kg'],['agua','Água','%']].forEach(([k,t,u])=>l.append(graf(t,corpo.filter(c=>c[k]).sort((a,b)=>a.d.localeCompare(b.d)).map(c=>[c.d,+c[k]]),u)))}
 function pagina(p){$('cfgS').hidden=p!='C';$('evo').hidden=p!='E';$('tela').hidden=true;$('inicio').hidden=p!='I';['C','I','E'].forEach(n=>$('n'+n).className=n==p?'on':'');
  if(p=='I')ir(false);
- if(p=='C'){$('mk').value=metas.k||'';$('mp').value=metas.p||'';$('md').value=metas.d||'';$('mv').value=metas.v;$('msgM').textContent=''}
+ if(p=='C'){$('mk').value=metas.k||'';$('mp').value=metas.p||'';$('md').value=metas.d||'';$('mv').value=metas.v;$('mt').value=dur();$('msgM').textContent=''}
  if(p=='E'){$('ex').textContent='';[...new Set(dados.filter(x=>x.tipo=='t').map(x=>x.nome))].forEach(n=>$('ex').append(el('option',n)));$('bd').value=iso(new Date());verCarga();verCorpo()}
  scrollTo(0,0)}
 ['C','I','E'].forEach(n=>$('n'+n).onclick=()=>pagina(n));
 $('ex').onchange=verCarga;
-$('fM').onsubmit=e=>{e.preventDefault();metas={k:+$('mk').value,p:+$('mp').value,d:+$('md').value,v:$('mv').value};$('msgM').textContent=gravar()?'Metas salvas.':'Não foi possível salvar.'};
+$('fM').onsubmit=e=>{e.preventDefault();metas={k:+$('mk').value,p:+$('mp').value,d:+$('md').value,v:$('mv').value,t:+$('mt').value||90};resta=0;pintar();$('msgM').textContent=gravar()?'Metas salvas.':'Não foi possível salvar.'};
 $('fB').onsubmit=e=>{e.preventDefault();const d=$('bd').value,o=corpo.find(c=>c.d==d)||{d};['peso','gor','mus','agua'].forEach(k=>{if($(k).value)o[k]=+$(k).value});if(!corpo.includes(o))corpo.push(o);$('msgB').textContent=gravar()?'Medidas salvas.':'Não foi possível salvar.';['peso','gor','mus','agua'].forEach(k=>$(k).value='');verCorpo()};
 $('print').onchange=async()=>{const f=$('print').files[0],chave=lerChave(),m=$('msgB');if(!f)return;
  if(!chave){m.textContent='Salve sua chave na aba Comida de um dia.';return}m.textContent='Lendo o print…';
  try{const u=await reduzir(f,1600),r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':chave},body:JSON.stringify({contents:[{parts:[{text:'Leia este print de app de saúde. Responda só JSON {"peso":kg,"gor":percentual de gordura,"mus":músculo em kg,"agua":percentual de água}. Use null para o que não aparecer ou estiver em outra unidade. Não invente.'},{inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}]}],generationConfig:{responseMimeType:'application/json'}})});
   if(!r.ok)throw 0;const o=JSON.parse((await r.json()).candidates[0].content.parts.map(p=>p.text||'').join(''));['peso','gor','mus','agua'].forEach(k=>$(k).value=o[k]??'');m.textContent='Confira os valores e a data antes de salvar.'}
  catch(e){m.textContent='Não consegui ler. Preencha à mão.'}$('print').value=''};
-$('desc90').onclick=()=>{const b=$('desc90');let n=90;b.disabled=true;const t=setInterval(()=>{b.textContent='⏱ '+(--n)+' s';if(n<=0){clearInterval(t);b.disabled=false;b.textContent='⏱ Descanso 90 s';navigator.vibrate?.(600)}},1000)};
+let fim=0,resta=0,tick=null;
+const dur=()=>metas.t||90,mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+function pintar(){$('tn').textContent=mmss(fim?Math.max(0,Math.ceil((fim-Date.now())/1000)):resta||dur());$('tp').textContent=fim?'⏸':'▶'}
+async function avisar(titulo,final){try{if(Notification.permission!='granted')return;const r=await navigator.serviceWorker.ready;
+ if(!final&&!fim)return;
+ await r.showNotification(titulo,{tag:'crono',icon:'icon-192.png',silent:!final,renotify:final,...(final?{vibrate:[600,200,600]}:{})})}catch(e){}}
+async function limpar(){try{const r=await navigator.serviceWorker.ready;(await r.getNotifications({tag:'crono'})).forEach(n=>n.close())}catch(e){}}
+function passo(){if(Date.now()>=fim){clearInterval(tick);fim=0;resta=0;pintar();navigator.vibrate?.([600,200,600]);avisar('Descanso acabou!',true);return}pintar();avisar('Descanso: '+$('tn').textContent,false)}
+$('tp').onclick=async()=>{if(fim){clearInterval(tick);resta=Math.max(1,Math.ceil((fim-Date.now())/1000));fim=0;pintar();limpar();return}
+ fim=Date.now()+(resta||dur())*1000;clearInterval(tick);tick=setInterval(passo,1000);pintar();
+ try{if(Notification.permission=='default')await Notification.requestPermission()}catch(e){}if(fim)passo()};
+$('tr').onclick=()=>{clearInterval(tick);fim=0;resta=0;pintar();limpar()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&fim)passo()});
+
 calendario();
+pintar();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
