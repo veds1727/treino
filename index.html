@@ -60,6 +60,11 @@ select{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid 
 <h3>Feito neste dia</h3>
 </div>
 <form id="fC">
+<label>📷 Foto do prato ou rótulo (IA, precisa de internet)<input id="fc" type="file" accept="image/*"></label>
+<p id="msgC" role="status"></p>
+<details id="cfg"><summary>Configurar IA (chave do Gemini)</summary>
+<p><small>Crie a chave em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Ela fica só neste aparelho. No plano gratuito, o Google pode usar o que você envia.</small></p>
+<input id="chave" type="password" autocomplete="off" placeholder="Cole sua chave aqui"><button type="button" id="sk">Salvar chave</button></details>
 
 <input id="ref" list="base" placeholder="Alimento ou refeição" required><datalist id="base"></datalist>
 <input id="g" type="number" min="1" placeholder="Quantidade (g)">
@@ -137,10 +142,10 @@ function mostrar(){
     fm.onsubmit=e=>{e.preventDefault();x.sets=sr.ler();x.info=texto(x.sets);editando=null;salvar();mostrar()};l.append(c,fm);return}}
   l.append(c)})
 }
-function reduzir(file){return new Promise(ok=>{
+function reduzir(file,max=400){return new Promise(ok=>{
  if(!file)return ok('');
  const u=URL.createObjectURL(file),i=new Image();
- i.onload=()=>{const s=Math.min(1,400/Math.max(i.width,i.height)),c=el('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};
+ i.onload=()=>{const s=Math.min(1,max/Math.max(i.width,i.height)),c=el('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};
  i.onerror=()=>ok('');i.src=u})}
 function add(o){dados.push({id:Date.now(),dia,...o});salvar();mostrar()}
 let ficha=[];
@@ -182,6 +187,19 @@ $('imp').onchange=async()=>{const f=$('imp').files[0];if(!f)return;
   (o.dados||[]).forEach(x=>{if(!dados.some(y=>y.id==x.id))dados.push(x.tipo=='t'?{...x,n:mapa[x.n||1]||1}:x)});
   salvar();salvarFicha();calendario();$('msgI').textContent='Importado!'}
  catch(e){$('msgI').textContent='Arquivo inválido.'}$('imp').value=''};
+const KC=K+'-chave',lerChave=()=>{try{return localStorage.getItem(KC)||''}catch(e){return''}};
+$('sk').onclick=()=>{const v=$('chave').value.trim();try{v?localStorage.setItem(KC,v):localStorage.removeItem(KC);$('msgC').textContent=v?'Chave salva.':'Chave apagada.';$('chave').value='';$('cfg').open=false}catch(e){$('msgC').textContent='Não foi possível salvar a chave.'}};
+$('fc').onchange=async()=>{const file=$('fc').files[0];if(!file)return;const chave=lerChave();
+ if(!chave){$('msgC').textContent='Primeiro salve sua chave em “Configurar IA”.';$('cfg').open=true;$('fc').value='';return}
+ $('msgC').textContent='Analisando a foto…';
+ try{const u=await reduzir(file,1024);if(!u)throw new Error('foto');
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':chave},
+   body:JSON.stringify({contents:[{parts:[{text:'Analise a foto de comida ou de rótulo nutricional. Responda só JSON: {"nome":string em português,"gramas":number,"kcal":number,"prot":number,"carb":number,"gord":number}, com os totais da porção mostrada (no rótulo, a porção indicada). Se não houver comida nem rótulo, responda {"nome":""}.'},{inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}]}],generationConfig:{responseMimeType:'application/json'}})});
+  if(!r.ok)throw new Error(r.status);
+  const o=JSON.parse((await r.json()).candidates[0].content.parts.map(p=>p.text||'').join(''));
+  if(!o.nome){$('msgC').textContent='Não reconheci comida na foto.'}else{$('ref').value=o.nome;$('g').value=Math.round(o.gramas)||'';['kcal','prot','carb','gord'].forEach(k=>$(k).value=o[k]??'');$('msgC').textContent='Estimativa da IA: confira antes de adicionar.'}}
+ catch(e){$('msgC').textContent=e.message=='429'?'Limite da IA atingido. Tente mais tarde.':['400','401','403'].includes(e.message)?'A chave foi recusada. Confira em “Configurar IA”.':'Não consegui analisar. Verifique a internet ou preencha à mão.'}
+ $('fc').value=''};
 $('tT').onclick=()=>{aba='t';mostrar()};$('tC').onclick=()=>{aba='c';mostrar()};
 $('voltar').onclick=()=>ir(false);
 $('ant').onclick=()=>{mes.setMonth(mes.getMonth()-1);calendario()};
