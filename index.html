@@ -65,7 +65,7 @@ select{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid 
 <label>📷 Foto do prato ou rótulo (opcional)<input id="fc" type="file" accept="image/*"></label>
 <button type="button" id="an">Analisar com IA</button>
 <p id="msgC" role="status"></p>
-<details id="cfg"><summary>Configurar IA (chave do Gemini)</summary>
+<details id="cfg"><summary id="st">Configurar IA (chave do Gemini)</summary>
 <p><small>Crie a chave em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Ela fica só neste aparelho. No plano gratuito, o Google pode usar o que você envia.</small></p>
 <input id="chave" type="password" autocomplete="off" placeholder="Cole sua chave aqui"><button type="button" id="sk">Salvar chave</button></details>
 
@@ -191,7 +191,11 @@ $('imp').onchange=async()=>{const f=$('imp').files[0];if(!f)return;
   salvar();salvarFicha();calendario();$('msgI').textContent='Importado!'}
  catch(e){$('msgI').textContent='Arquivo inválido.'}$('imp').value=''};
 const KC=K+'-chave',lerChave=()=>{try{return localStorage.getItem(KC)||''}catch(e){return''}};
-$('sk').onclick=()=>{const v=$('chave').value.trim();try{v?localStorage.setItem(KC,v):localStorage.removeItem(KC);$('msgC').textContent=v?'Chave salva.':'Chave apagada.';$('chave').value='';$('cfg').open=false}catch(e){$('msgC').textContent='Não foi possível salvar a chave.'}};
+function statusIA(){const c=lerChave();let ok=false;try{ok=!!c&&localStorage.getItem(KC+'-ok')==c}catch(e){}
+ $('st').textContent=ok?'✅ Chave da IA ativa (toque para trocar)':c?'🔑 Chave salva, faça uma análise para testar':'Configurar IA (chave do Gemini)';
+ $('chave').placeholder=c?'Cole aqui só se quiser trocar a chave':'Cole sua chave aqui'}
+statusIA();
+$('sk').onclick=()=>{const v=$('chave').value.trim();if(!v&&lerChave()){$('msgC').textContent='Sua chave continua salva.';$('cfg').open=false;return}try{v?localStorage.setItem(KC,v):localStorage.removeItem(KC);$('msgC').textContent=v?'Chave salva.':'Chave apagada.';$('chave').value='';$('cfg').open=false;statusIA()}catch(e){$('msgC').textContent='Não foi possível salvar a chave.'}};
 $('an').onclick=async()=>{const file=$('fc').files[0],desc=$('desc').value.trim(),gr=$('g').value,chave=lerChave();
  if(!file&&!desc){$('msgC').textContent='Escreva uma descrição ou escolha uma foto.';return}
  if(!chave){$('msgC').textContent='Primeiro salve sua chave em “Configurar IA”.';$('cfg').open=true;return}
@@ -199,7 +203,8 @@ $('an').onclick=async()=>{const file=$('fc').files[0],desc=$('desc').value.trim(
  try{const u=file?await reduzir(file,1024):'';if(file&&!u)throw new Error('foto');
   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':chave},
    body:JSON.stringify({contents:[{parts:[{text:'Estime os nutrientes de um alimento a partir da foto (prato ou rótulo) e/ou da descrição. Se a descrição ou o rótulo trouxer valores nutricionais, use-os, fazendo a proporção para a quantidade consumida. Descrição: '+JSON.stringify(desc)+'. Quantidade consumida em gramas: '+(gr||'não informada')+'. Responda só JSON: {"nome":string em português,"gramas":number,"kcal":number,"prot":number,"carb":number,"gord":number}, com os totais da quantidade consumida (se não informada, use a porção mostrada ou descrita). Se não houver alimento, responda {"nome":""}.'},...(u?[{inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}]:[])]}],generationConfig:{responseMimeType:'application/json'}})});
-  if(!r.ok)throw new Error(r.status);
+  if(!r.ok){if(['400','401','403'].includes(String(r.status))){try{localStorage.removeItem(KC+'-ok')}catch(e){}statusIA()}throw new Error(r.status)}
+  try{localStorage.setItem(KC+'-ok',chave)}catch(e){}statusIA();
   const o=JSON.parse((await r.json()).candidates[0].content.parts.map(p=>p.text||'').join(''));
   if(!o.nome){$('msgC').textContent='Não reconheci o alimento. Descreva melhor.'}else{$('ref').value=o.nome;$('g').value=gr||Math.round(o.gramas)||'';['kcal','prot','carb','gord'].forEach(k=>$(k).value=o[k]??'');$('msgC').textContent='Estimativa da IA: confira antes de adicionar.'}}
  catch(e){$('msgC').textContent=e.message=='429'?'Limite da IA atingido. Tente mais tarde.':['400','401','403'].includes(e.message)?'A chave foi recusada. Confira em “Configurar IA”.':'Não consegui analisar. Verifique a internet ou preencha à mão.'}
