@@ -60,14 +60,17 @@ select{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid 
 <h3>Feito neste dia</h3>
 </div>
 <form id="fC">
-<label>📷 Foto do prato ou rótulo (IA, precisa de internet)<input id="fc" type="file" accept="image/*"></label>
+<textarea id="desc" rows="3" placeholder="Descrição (ex.: macarrão carbonara; ou whey: 30 g tem 120 kcal e 24 g de proteína)"></textarea>
+<input id="g" type="number" min="1" step="any" placeholder="Quantidade (g)">
+<label>📷 Foto do prato ou rótulo (opcional)<input id="fc" type="file" accept="image/*"></label>
+<button type="button" id="an">Analisar com IA</button>
 <p id="msgC" role="status"></p>
 <details id="cfg"><summary>Configurar IA (chave do Gemini)</summary>
 <p><small>Crie a chave em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Ela fica só neste aparelho. No plano gratuito, o Google pode usar o que você envia.</small></p>
 <input id="chave" type="password" autocomplete="off" placeholder="Cole sua chave aqui"><button type="button" id="sk">Salvar chave</button></details>
 
 <input id="ref" list="base" placeholder="Alimento ou refeição" required><datalist id="base"></datalist>
-<input id="g" type="number" min="1" placeholder="Quantidade (g)">
+
 <div class="row"><input id="kcal" type="number" step="any" min="0" placeholder="Calorias"><input id="prot" type="number" step="any" min="0" placeholder="Prot. (g)"></div>
 <div class="row"><input id="carb" type="number" step="any" min="0" placeholder="Carbo (g)"><input id="gord" type="number" step="any" min="0" placeholder="Gord. (g)"></div>
 <button>Adicionar comida</button></form>
@@ -174,7 +177,7 @@ $('sel').onchange=()=>{treino=+$('sel').value;mostrar()};
 function calc(){const v=BASE[$('ref').value],g=+$('g').value;if(v&&g)['kcal','prot','carb','gord'].forEach((k,i)=>$(k).value=Math.round(v[i]*g/10)/10)}
 $('ref').oninput=$('g').oninput=calc;
 $('fC').onsubmit=e=>{e.preventDefault();const o={tipo:'c',nome:$('ref').value};['kcal','prot','carb','gord'].forEach(k=>o[k]=+$(k).value||0);
- o.info=($('g').value?$('g').value+' g · ':'')+`${o.kcal} kcal · P ${o.prot} · C ${o.carb} · G ${o.gord}`;e.target.reset();add(o)};
+ o.info=($('g').value?$('g').value+' g · ':'')+`${o.kcal} kcal · P ${o.prot} · C ${o.carb} · G ${o.gord}`;e.target.reset();$('msgC').textContent='';add(o)};
 function exportar(tudo){const o={app:'diario-treino',treinos,ficha};if(tudo)o.dados=dados;
  const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=tudo?'backup-treino.json':'ficha-treino.json';document.body.append(a);a.click();a.remove();
  $('msgI').textContent='Arquivo salvo em Downloads: '+a.download}
@@ -189,17 +192,18 @@ $('imp').onchange=async()=>{const f=$('imp').files[0];if(!f)return;
  catch(e){$('msgI').textContent='Arquivo inválido.'}$('imp').value=''};
 const KC=K+'-chave',lerChave=()=>{try{return localStorage.getItem(KC)||''}catch(e){return''}};
 $('sk').onclick=()=>{const v=$('chave').value.trim();try{v?localStorage.setItem(KC,v):localStorage.removeItem(KC);$('msgC').textContent=v?'Chave salva.':'Chave apagada.';$('chave').value='';$('cfg').open=false}catch(e){$('msgC').textContent='Não foi possível salvar a chave.'}};
-$('fc').onchange=async()=>{const file=$('fc').files[0];if(!file)return;const chave=lerChave();
- if(!chave){$('msgC').textContent='Primeiro salve sua chave em “Configurar IA”.';$('cfg').open=true;$('fc').value='';return}
- $('msgC').textContent='Analisando a foto…';
- try{const u=await reduzir(file,1024);if(!u)throw new Error('foto');
+$('an').onclick=async()=>{const file=$('fc').files[0],desc=$('desc').value.trim(),gr=$('g').value,chave=lerChave();
+ if(!file&&!desc){$('msgC').textContent='Escreva uma descrição ou escolha uma foto.';return}
+ if(!chave){$('msgC').textContent='Primeiro salve sua chave em “Configurar IA”.';$('cfg').open=true;return}
+ $('msgC').textContent='Analisando…';$('an').disabled=true;
+ try{const u=file?await reduzir(file,1024):'';if(file&&!u)throw new Error('foto');
   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':chave},
-   body:JSON.stringify({contents:[{parts:[{text:'Analise a foto de comida ou de rótulo nutricional. Responda só JSON: {"nome":string em português,"gramas":number,"kcal":number,"prot":number,"carb":number,"gord":number}, com os totais da porção mostrada (no rótulo, a porção indicada). Se não houver comida nem rótulo, responda {"nome":""}.'},{inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}]}],generationConfig:{responseMimeType:'application/json'}})});
+   body:JSON.stringify({contents:[{parts:[{text:'Estime os nutrientes de um alimento a partir da foto (prato ou rótulo) e/ou da descrição. Se a descrição ou o rótulo trouxer valores nutricionais, use-os, fazendo a proporção para a quantidade consumida. Descrição: '+JSON.stringify(desc)+'. Quantidade consumida em gramas: '+(gr||'não informada')+'. Responda só JSON: {"nome":string em português,"gramas":number,"kcal":number,"prot":number,"carb":number,"gord":number}, com os totais da quantidade consumida (se não informada, use a porção mostrada ou descrita). Se não houver alimento, responda {"nome":""}.'},...(u?[{inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}]:[])]}],generationConfig:{responseMimeType:'application/json'}})});
   if(!r.ok)throw new Error(r.status);
   const o=JSON.parse((await r.json()).candidates[0].content.parts.map(p=>p.text||'').join(''));
-  if(!o.nome){$('msgC').textContent='Não reconheci comida na foto.'}else{$('ref').value=o.nome;$('g').value=Math.round(o.gramas)||'';['kcal','prot','carb','gord'].forEach(k=>$(k).value=o[k]??'');$('msgC').textContent='Estimativa da IA: confira antes de adicionar.'}}
+  if(!o.nome){$('msgC').textContent='Não reconheci o alimento. Descreva melhor.'}else{$('ref').value=o.nome;$('g').value=gr||Math.round(o.gramas)||'';['kcal','prot','carb','gord'].forEach(k=>$(k).value=o[k]??'');$('msgC').textContent='Estimativa da IA: confira antes de adicionar.'}}
  catch(e){$('msgC').textContent=e.message=='429'?'Limite da IA atingido. Tente mais tarde.':['400','401','403'].includes(e.message)?'A chave foi recusada. Confira em “Configurar IA”.':'Não consegui analisar. Verifique a internet ou preencha à mão.'}
- $('fc').value=''};
+ $('an').disabled=false};
 $('tT').onclick=()=>{aba='t';mostrar()};$('tC').onclick=()=>{aba='c';mostrar()};
 $('voltar').onclick=()=>ir(false);
 $('ant').onclick=()=>{mes.setMonth(mes.getMonth()-1);calendario()};
