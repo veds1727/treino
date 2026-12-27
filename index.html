@@ -44,10 +44,7 @@ progress{width:100%;accent-color:var(--ac)}svg{width:100%;background:var(--card)
 <div class="row"><button id="ant" aria-label="Mês anterior">‹</button><button id="mes" disabled></button><button id="prox" aria-label="Próximo mês">›</button></div>
 <div class="cal" id="cal" style="margin-top:8px"></div>
 <div id="resumo" style="margin-top:12px"></div>
-<h3>Compartilhar</h3>
-<div class="row"><button id="expF">Exportar ficha</button><button id="expT">Backup completo</button></div>
-<label>Importar arquivo<input id="imp" type="file" accept=".json,application/json"></label>
-<p id="msgI" role="status"></p>
+
 </section>
 <section id="tela" hidden>
 <button id="voltar">← Calendário</button>
@@ -85,11 +82,18 @@ progress{width:100%;accent-color:var(--ac)}svg{width:100%;background:var(--card)
 </section>
 <section id="cfgS" hidden><h2>Metas</h2>
 <form id="fM"><label>Calorias por dia<input id="mk" type="number" min="0"></label><label>Proteína por dia (g)<input id="mp" type="number" min="0"></label><label>Dias de treino por semana<input id="md" type="number" min="0" max="7"></label>
-<label>Na tela inicial mostrar<select id="mv"><option value="d">Meta do dia</option><option value="s">Meta da semana (dia × 7)</option></select></label><label>Cronômetro de descanso (segundos)<input id="mt" type="number" min="5" max="3600"></label><button>Salvar metas</button></form><p id="msgM" role="status"></p></section>
-<section id="evo" hidden><h2>Carga</h2><select id="ex" aria-label="Exercício"></select><div id="gEx"></div>
+<label>Na tela inicial mostrar<select id="mv"><option value="d">Meta do dia</option><option value="s">Meta da semana (dia × 7)</option></select></label><label>Cronômetro de descanso (segundos)<input id="mt" type="number" min="5" max="3600"></label><button>Salvar metas</button></form><p id="msgM" role="status"></p>
+<h2>Mostrar no início</h2><div id="ops"></div>
+<h3>Compartilhar</h3>
+<div class="row"><button id="expF">Exportar ficha</button><button id="expT">Backup completo</button></div>
+<label>Importar arquivo<input id="imp" type="file" accept=".json,application/json"></label>
+<p id="msgI" role="status"></p></section>
+<section id="evo" hidden><select id="per" aria-label="Período"><option value="d">Dias</option><option value="s">Semanas</option><option value="m">Meses</option></select>
+<h2>Carga</h2><select id="ex" aria-label="Exercício"></select><div id="gEx"></div>
 <h2>Corpo</h2><label>Ler print do Samsung Health ou similar (IA)<input id="print" type="file" accept="image/*"></label>
-<form id="fB"><input id="bd" type="date" aria-label="Data" required><div class="row"><input id="peso" type="number" step="any" min="0" placeholder="Peso (kg)"><input id="gor" type="number" step="any" min="0" placeholder="Gordura %"></div>
+<details id="man"><summary>＋ Adicionar manualmente</summary><form id="fB"><input id="bd" type="date" aria-label="Data" required><div class="row"><input id="peso" type="number" step="any" min="0" placeholder="Peso (kg)"><input id="gor" type="number" step="any" min="0" placeholder="Gordura %"></div>
 <div class="row"><input id="mus" type="number" step="any" min="0" placeholder="Músculo (kg)"><input id="agua" type="number" step="any" min="0" placeholder="Água %"></div><button>Salvar medidas</button></form>
+</details>
 <p id="msgB" role="status"></p><div id="gCorpo"></div></section>
 </main>
 <nav><button id="nC">⚙️ Metas</button><button id="nI" class="on">🏠 Início</button><button id="nE">📈 Evolução</button></nav>
@@ -234,15 +238,24 @@ $('prox').onclick=()=>{mes.setMonth(mes.getMonth()+1);calendario()};
 let editEx=null,metas={k:0,p:0,d:0,v:'d'},corpo=[];
 try{metas=JSON.parse(localStorage.getItem(K+'-metas'))||metas;corpo=JSON.parse(localStorage.getItem(K+'-corpo'))||[]}catch(e){}
 function gravar(){try{localStorage.setItem(K+'-metas',JSON.stringify(metas));localStorage.setItem(K+'-corpo',JSON.stringify(corpo));return true}catch(e){return false}}
-function verMeta(){const l=$('meta');l.textContent='';const h=new Date(),ini=new Date(h.getFullYear(),h.getMonth(),h.getDate()-h.getDay()),sem=[...Array(7)].map((_,i)=>iso(new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()+i))),sm=metas.v=='s',dias=sm?sem:[iso(h)];
+function aplicar(){const o=metas.off||{};$('crono').style.display=o.crono?'none':'flex';$('resumo').hidden=!!o.resumo}
+function verMeta(){aplicar();const l=$('meta');l.textContent='';const h=new Date(),ini=new Date(h.getFullYear(),h.getMonth(),h.getDate()-h.getDay()),sem=[...Array(7)].map((_,i)=>iso(new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()+i))),sm=metas.v=='s',dias=sm?sem:[iso(h)];
  const soma=k=>Math.round(dados.filter(x=>x.tipo=='c'&&dias.includes(x.dia)).reduce((a,x)=>a+(x[k]||0),0));
- const barra=(t,v,m,u)=>{if(!m)return;const p=el('progress');p.max=m;p.value=Math.min(v,m);l.append(el('div',`${t}: ${v} / ${m} ${u}`),p)};
+ const barra=(t,v,m,u)=>{if(!m||(metas.off||{})[{Calorias:'kcal','Proteína':'prot'}[t]||'treinos'])return;const p=el('progress');p.max=m;p.value=Math.min(v,m);l.append(el('div',`${t}: ${v} / ${m} ${u}`),p)};
  const q=sm?7:1;barra('Calorias',soma('kcal'),metas.k*q,'kcal');barra('Proteína',soma('prot'),metas.p*q,'g');
  barra('Treinos na semana',sem.filter(d=>dados.some(x=>x.tipo=='t'&&x.dia==d)).length,metas.d,'dias');
  if(!l.children.length)l.append(el('p','Defina suas metas em ⚙️ Metas.'))}
-function graf(t,pts,u){const d=el('div');if(!pts.length)return d;const v=pts.map(p=>p[1]),a=Math.min(...v),b=Math.max(...v),x=i=>pts.length>1?15+i*270/(pts.length-1):150,y=n=>b>a?105-(n-a)*90/(b-a):60;
- d.innerHTML=`<svg viewBox="0 0 300 120"><polyline fill="none" stroke="var(--ac)" stroke-width="3" points="${v.map((n,i)=>x(i)+','+y(n))}"/>${v.map((n,i)=>`<circle cx="${x(i)}" cy="${y(n)}" r="4" fill="var(--ac)"/>`).join('')}</svg>`;
- const dif=Math.round((v.at(-1)-v[0])*10)/10;d.prepend(el('h3',t));d.append(el('p',`Atual: ${v.at(-1)} ${u} (${dif>0?'+':''}${dif} desde o início)`),el('small',pts.slice(-6).map(p=>p[0].slice(8)+'/'+p[0].slice(5,7)+': '+p[1]).join(' · ')));return d}
+function graf(t,pts,u){const d=el('div');if(!pts.length)return d;const p=$('per').value,g={};
+ pts.forEach(([dt,v])=>{let k=dt;if(p=='m')k=dt.slice(0,7);if(p=='s'){const x=new Date(dt+'T12:00');x.setDate(x.getDate()-x.getDay());k=iso(x)}(g[k]=g[k]||[]).push(v)});
+ const r=x=>Math.round(x*10)/10,media=a=>a.reduce((s,n)=>s+n,0)/a.length,c=Object.entries(g).slice(-12).map(([k,a])=>[k,r(media(a))]);
+ const v=c.map(x=>x[1]),mn=Math.min(...v),mx=Math.max(...v),lo=mn-((mx-mn)*.2||1),hi=mx+((mx-mn)*.2||1),X=i=>c.length>1?12+i*240/(c.length-1):132,Y=n=>130-(n-lo)*115/(hi-lo);
+ const nome=k=>p=='m'?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+k.slice(5)-1]:k.slice(8)+'/'+k.slice(5,7),passo=Math.ceil(c.length/5);
+ const tx=(x,y,s,an)=>`<text x="${x}" y="${y}" font-size="10" fill="var(--mut)" text-anchor="${an}">${s}</text>`;
+ let svg=[0,1,2,3].map(i=>{const n=lo+(hi-lo)*i/3;return`<line x1="0" x2="264" y1="${Y(n)}" y2="${Y(n)}" stroke="var(--line)"/>`+tx(298,Y(n)+3,r(n),'end')}).join('');
+ svg+=`<polyline fill="none" stroke="var(--mut)" stroke-width="3" points="${v.map((n,i)=>X(i)+','+Y(n))}"/>`+v.map((n,i)=>`<circle cx="${X(i)}" cy="${Y(n)}" r="5" fill="${i==v.length-1?'#ff7a1a':'var(--ac)'}"/>`+((c.length-1-i)%passo?'':tx(X(i),148,nome(c[i][0]),'middle'))).join('');
+ d.innerHTML=`<svg viewBox="0 0 300 155">${svg}</svg>`;
+ const big=el('div',`Média ${r(media(v))} ${u}`);big.style.cssText='font-size:1.8rem;font-weight:700';
+ d.prepend(el('h3',t),big,el('small',`Mín. ${mn} | Máx. ${mx} | Último ${v.at(-1)} ${u}`));return d}
 function verCarga(){const l=$('gEx');l.textContent='';const m={};
  dados.filter(x=>x.tipo=='t'&&x.nome==$('ex').value).forEach(x=>{const k=x.sets?Math.max(...x.sets.map(s=>+s[0]||0)):parseFloat((x.info.match(/([\d.]+) kg/)||[])[1])||0;if(k)m[x.dia]=Math.max(k,m[x.dia]||0)});
  const pts=Object.entries(m).sort();l.append(pts.length?graf('Maior carga por dia',pts,'kg'):el('p','Registre treinos com peso para ver o gráfico.'))}
@@ -253,13 +266,15 @@ function pagina(p){$('cfgS').hidden=p!='C';$('evo').hidden=p!='E';$('tela').hidd
  if(p=='E'){$('ex').textContent='';[...new Set(dados.filter(x=>x.tipo=='t').map(x=>x.nome))].forEach(n=>$('ex').append(el('option',n)));$('bd').value=iso(new Date());verCarga();verCorpo()}
  scrollTo(0,0)}
 ['C','I','E'].forEach(n=>$('n'+n).onclick=()=>pagina(n));
-$('ex').onchange=verCarga;
-$('fM').onsubmit=e=>{e.preventDefault();metas={k:+$('mk').value,p:+$('mp').value,d:+$('md').value,v:$('mv').value,t:+$('mt').value||90};resta=0;pintar();$('msgM').textContent=gravar()?'Metas salvas.':'Não foi possível salvar.'};
+$('ex').onchange=verCarga;$('per').onchange=()=>{verCarga();verCorpo()};
+[['kcal','Calorias'],['prot','Proteína'],['treinos','Treinos da semana'],['crono','Cronômetro'],['resumo','Resumo do dia']].forEach(([k,t])=>{const l=el('label'),c=el('input');l.style.display='flex';l.style.gap='8px';c.type='checkbox';c.style.width='auto';c.checked=!(metas.off||{})[k];
+ c.onchange=()=>{metas.off={...metas.off,[k]:!c.checked};gravar();aplicar()};l.append(c,t);$('ops').append(l)});
+$('fM').onsubmit=e=>{e.preventDefault();metas={k:+$('mk').value,p:+$('mp').value,d:+$('md').value,v:$('mv').value,t:+$('mt').value||90,off:metas.off};resta=0;pintar();$('msgM').textContent=gravar()?'Metas salvas.':'Não foi possível salvar.'};
 $('fB').onsubmit=e=>{e.preventDefault();const d=$('bd').value,o=corpo.find(c=>c.d==d)||{d};['peso','gor','mus','agua'].forEach(k=>{if($(k).value)o[k]=+$(k).value});if(!corpo.includes(o))corpo.push(o);$('msgB').textContent=gravar()?'Medidas salvas.':'Não foi possível salvar.';['peso','gor','mus','agua'].forEach(k=>$(k).value='');verCorpo()};
 $('print').onchange=async()=>{const f=$('print').files[0],chave=lerChave(),m=$('msgB');if(!f)return;
  if(!chave){m.textContent='Salve sua chave na aba Comida de um dia.';return}m.textContent='Lendo o print…';
  try{const u=await reduzir(f,1600),r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':chave},body:JSON.stringify({contents:[{parts:[{text:'Leia este print de app de saúde. Responda só JSON {"peso":kg,"gor":percentual de gordura,"mus":músculo em kg,"agua":percentual de água}. Use null para o que não aparecer ou estiver em outra unidade. Não invente.'},{inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}]}],generationConfig:{responseMimeType:'application/json'}})});
-  if(!r.ok)throw 0;const o=JSON.parse((await r.json()).candidates[0].content.parts.map(p=>p.text||'').join(''));['peso','gor','mus','agua'].forEach(k=>$(k).value=o[k]??'');m.textContent='Confira os valores e a data antes de salvar.'}
+  if(!r.ok)throw 0;const o=JSON.parse((await r.json()).candidates[0].content.parts.map(p=>p.text||'').join(''));['peso','gor','mus','agua'].forEach(k=>$(k).value=o[k]??'');$('man').open=true;m.textContent='Confira os valores e a data antes de salvar.'}
  catch(e){m.textContent='Não consegui ler. Preencha à mão.'}$('print').value=''};
 let fim=0,resta=0,tick=null;
 const dur=()=>metas.t||90,mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
